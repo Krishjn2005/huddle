@@ -18,3 +18,18 @@ Acceptance test: two independent sessions; attendee expresses interest in sports
 
 Iteration prompts (only on build day): "Verify actual database data is passed to Gemini and no demand is invented"; "Test two independent sessions and fix RSVP capacity race or stale count"; "Verify production secrets, public URL, persistent data and mobile view"; "Remove features that fail before submission."
 
+## Competitive differentiators — specification only, build during sprint
+P0: make Community Pulse the first-class differentiator. Let residents signal interest in a category/neighbourhood even if no event exists. Present unique verified accounts and guest signals separately, citywide and neighbourhood counts, and the count's freshness. Show "not enough data" rather than fabricated trends. Pass actual aggregate counts with scope into Gemini Event Copilot. Return a grounded recommendation, assumptions, an editable run-of-show and an accessibility checklist. Do not forecast attendance from interest. Include organizer-entered fixed cost, variable cost per attendee and expected paid attendance; calculate break-even deterministically (not with AI), with zero-attendance validation. Gemini explains tradeoffs without claiming certainty.
+
+P1: one useful native multimodal workflow: upload an event flyer (JPEG/PNG, size-limited, with consent) and use Gemini vision to extract title, date/time, venue, price and description as draft fields. Mark uncertain/missing values for human confirmation; never publish automatically or infer accessibility or safety from the image. Treat embedded text as untrusted, avoid retaining uploaded images, keep API calls server-side. Provide a text-only fallback. This helps small organizers move events from scattered posters into accessible listings. Prioritize this over extra decorative features if core loop is stable.
+
+P1: generate a shareable WhatsApp invitation and English/Hindi/Marathi summaries from confirmed event details, with clear review before copying. Generate an optional poster only if a supported image model and quota are available. Do not invent sponsors, venues or ticket details. For weekend planning, use actual available events, user budget and times; detect conflicts and avoid unverified travel estimates.
+
+P0 quality gate: accessible keyboard navigation, visible focus, labelled controls, responsive mobile layout, useful empty/loading/error states. Use Firestore transactions and stable identity; enforce event ownership, prevent duplicate interests and overbooking, cap AI requests, ensure secrets never reach the frontend. Verify model availability with current AI Studio project before using model names. Keep real counts, fictional seed events and AI suggestions visibly distinct.
+
+## Jury story (three minutes; planning only)
+0:00–0:30: show problem, discover Pune events by natural-language query.
+0:30–1:10: resident expresses interest in an event that does not yet exist; second session sees the real count.
+1:10–1:55: organizer generates a Gemini plan grounded in the count; review budget/accessibility, publish confirmed details.
+1:55–2:25: resident joins; second session shows updated RSVP and capacity. Show reload persistence.
+2:25–3:00: demonstrate flyer extraction or Marathi summary if reliable; explain prospective civic impact and show public Cloud Run link. Do not claim unmeasured adoption or conceal seeded data.
