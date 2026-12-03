@@ -1,0 +1,59 @@
+import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
+import { resolve } from 'node:path';
+
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+export function createStore({seed,dir,projectId,request}){
+ const initial=()=>({events:structuredClone(seed),interests:{},users:{}});
+ const validate=s=>{if(!s||!Array.isArray(s.events)||!s.interests||typeof s.interests!=='object')throw Error('Database data is invalid');return s};
+ const path=resolve(dir,'state.json');
+ let local,queue=Promise.resolve();
+ async function readLocal(){
+  if(!local){try{local=validate(JSON.parse(await readFile(path,'utf8')))}catch(e){if(e.code!=='ENOENT')throw e;local=initial()}}
+  return structuredClone(local);
+ }
+ let auth;
+ async function defaultRequest(url,options){
+  if(!auth){
+   const {GoogleAuth}=await import('google-auth-library');
+   const raw=process.env.FIRESTORE_SERVICE_ACCOUNT_JSON;
+   const credentials=raw?JSON.parse(raw):undefined;
+   auth=new GoogleAuth({scopes:['https://www.googleapis.com/auth/datastore'],...(credentials?{credentials}:{})});
+  }
+  const token=await auth.getAccessToken();if(!token)throw Error('Database authentication unavailable');
+  return fetch(url,{...options,headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},signal:AbortSignal.timeout(10000)});
+ }
+ const call=request||defaultRequest;
+ const url='https://firestore.googleapis.com/v1/projects/'+encodeURIComponent(projectId||'')+'/databases/(default)/documents/huddlePrototype/state';
+ async function snapshot(){
+  const r=await call(url,{method:'GET'});
+  if(r.status===404){const error=await r.json().catch(()=>({}));if(error.error?.status==='NOT_FOUND')return {state:initial(),version:null};}
+  if(!r.ok)throw Error('Database read failed ('+r.status+')');
+  const doc=await r.json();
+  if(typeof doc.updateTime!=='string')throw Error('Database version unavailable');
+  return {state:validate(JSON.parse(doc.fields?.payload?.stringValue||'')),version:doc.updateTime};
+ }
+ async function mutateRemote(fn){
+  for(let i=0;i<5;i++){
+   const current=await snapshot(), result=fn(current.state);
+   if(!result.changed)return result;
+   const payload=JSON.stringify(current.state);
+   if(Buffer.byteLength(payload,'utf8')>850000)throw Error('Database prototype storage limit reached');
+   const condition=current.version?'currentDocument.updateTime='+encodeURIComponent(current.version):'currentDocument.exists=false';
+   const r=await call(url+'?'+condition,{method:'PATCH',body:JSON.stringify({fields:{payload:{stringValue:payload}}})});
+   if(r.ok)return result;
+   const e=await r.json().catch(()=>({}));
+   if([409,412].includes(r.status)||['ABORTED','ALREADY_EXISTS','FAILED_PRECONDITION'].includes(e.error?.status)){await pause(30*(i+1));continue}
+   throw Error('Database write failed ('+r.status+')');
+  }
+  throw Error('Database busy; please refresh and retry');
+ }
+ function mutateLocal(fn){
+  const task=queue.catch(()=>{}).then(async()=>{
+   const next=await readLocal(),result=fn(next);
+   if(result.changed){await mkdir(dir,{recursive:true});await writeFile(path+'.tmp',JSON.stringify(next));await rename(path+'.tmp',path);local=next;}
+   return result;
+  });
+  queue=task;return task;
+ }
+ return {mode:projectId?'firestore':'local',read:projectId?async()=>(await snapshot()).state:readLocal,mutate:projectId?mutateRemote:mutateLocal};
+}

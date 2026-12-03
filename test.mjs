@@ -7,12 +7,12 @@ import { join } from 'node:path';
 import { once } from 'node:events';
 test('two attendees, community pulse, AI demo, publish and capacity',async t=>{
  const dir=await mkdtemp(join(tmpdir(),'huddle-test-'));const port=18765;
- const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:String(port),HUDDLE_DATA_DIR:dir,GEMINI_API_KEY:'',GOOGLE_CLIENT_ID:''},stdio:['ignore','pipe','pipe']});
+ const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:String(port),HUDDLE_DATA_DIR:dir,GEMINI_API_KEY:'',GOOGLE_CLIENT_ID:'',FIRESTORE_PROJECT_ID:'',HUDDLE_SESSION_SECRET:'test-only-stable-secret-at-least-32-characters'},stdio:['ignore','pipe','pipe']});
  t.after(async()=>{if(child.exitCode===null){child.kill();await once(child,'exit')}await rm(dir,{recursive:true,force:true})});
  await new Promise((res,rej)=>{const timer=setTimeout(()=>rej(Error('Server did not start')),10000);child.stdout.on('data',b=>{if(String(b).includes('listening')){clearTimeout(timer);res()}});child.once('exit',()=>{clearTimeout(timer);rej(Error('Server exited'))})});
  const base='http://localhost:'+port;const client=()=>{let cookie='';return async(path,body,status=200)=>{const r=await fetch(base+path,{headers:{'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},...(body===undefined?{}:{method:'POST',body:JSON.stringify(body)})});const c=r.headers.get('set-cookie');if(c)cookie=c.split(';')[0];assert.equal(r.status,status,path);return r.json()}};
  const a=client(),b=client();assert.match(await (await fetch(base)).text(),/Good things/);
- const config=await a('/api/config');assert.equal(config.gemini,false);assert.equal((await a('/api/events')).events.length,7);
+ const config=await a('/api/config');assert.equal(config.gemini,false);assert.equal(config.storage,'local');assert.equal((await a('/api/events')).events.length,7);
  const pulse='/api/demand?city=Pune&area=Baner&category=Sports';
  assert.equal((await a(pulse)).cityCount,0);
  await b('/api/interest',{city:'Pune',area:'Baner',category:'Sports'});assert.equal((await a(pulse)).areaCount,1);
