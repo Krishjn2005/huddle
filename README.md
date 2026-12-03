@@ -86,3 +86,6 @@ Account hub for hosted, joined, saved events and community interests. Hosts can 
 
 ### Private invitations
 Google-signed-in hosts create free private gatherings (maximum 100 guests), share an unlisted link and approve requests. Public discovery, demand and itinerary routes exclude private events. Unapproved invitees receive a generic title and hidden description/location; approval is server-side and capacity checked. Exact venue is not sent to Gemini by the private publish route. Host approval is not identity verification beyond Google sign-in; share only with known guests. No payments or notifications. The public publishing route continues to reject private gatherings.
+
+### Demand-to-event loop
+Community Pulse separates distinct signed-in accounts and guest sessions, ranks categories by observed signals (not predicted attendance), and prefills an organizer idea with the selected category and location. Private events never contribute to public demand. The homepage has quick discovery categories and mobile-friendly navigation.
