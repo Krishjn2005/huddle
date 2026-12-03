@@ -91,3 +91,7 @@ Google-signed-in hosts create free private gatherings (maximum 100 guests), shar
 Community Pulse separates distinct signed-in accounts and guest sessions, ranks categories by observed signals (not predicted attendance), and prefills an organizer idea with the selected category and location. Private events never contribute to public demand. The homepage has quick discovery categories and mobile-friendly navigation.
 
 See [Cloud Run release checklist](CLOUD_RUN_RELEASE.md) for secure deployment of the authorized build. Account switching is supported through sign-out; signed-out guest sessions do not inherit private event access.
+
+
+### Gemini reliability
+Bounded retries and model failover for transient HTTP errors, short per-instance quota cooldowns, safe status-only server logs, and clearly labelled local fallbacks for search, planning, demand and poster copy. Image generation can use an optional GEMINI_IMAGE_FALLBACK_MODEL. No safety review is bypassed. These measures cannot raise Google project quotas or guarantee service availability.
