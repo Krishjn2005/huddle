@@ -37,3 +37,5 @@ test('OIDC exchange and service account impersonation use short-lived credential
  const missing=createFederatedTokenProvider({audience:'example',serviceAccount:'example',getOidcToken:()=>undefined,http});
  await assert.rejects(missing,/OIDC token missing/);
 });
+
+test('database permission failures expose a safe diagnostic only',async()=>{const request=async()=>new Response(JSON.stringify({error:{status:'PERMISSION_DENIED',message:'sensitive message',details:[{reason:'IAM_PERMISSION_DENIED'}]}}),{status:403});const store=createStore({seed:[],dir:'/tmp',projectId:'mock',request});await assert.rejects(store.read(),e=>e.message==='Database read failed (403) [PERMISSION_DENIED, IAM_PERMISSION_DENIED]');});
