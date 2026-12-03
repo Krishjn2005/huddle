@@ -31,5 +31,6 @@ test('two attendees, community pulse, AI demo, publish and capacity',async t=>{
  await b('/api/like',{id:e.id});assert.equal((await a(pulse)).areaCount,0);
  await a('/api/publish',{...e,title:'Attack people'},422);
  const social=await a('/api/ai/plan',{input:'I want to host a private house party for 15 people',city:'Pune',area:'Baner'});assert.equal(social.plan.category,'Social & Lifestyle');assert.equal(social.plan.capacity,15);assert.equal(social.privateGathering,true);assert.equal(social.counts.cityCount,0);await a('/api/publish',{...e,title:'Private house party',privateGathering:true},400);assert.ok(config.categories.includes('Social & Lifestyle'));const typo=await a('/api/ai/plan',{input:'I am hosting a house arty in Kothrud for 15 people with games'});assert.equal(typo.plan.category,'Social & Lifestyle');assert.equal(typo.plan.area,'Kothrud');assert.equal(typo.privateGathering,true);assert.equal(typo.plan.capacity,15);await a('/api/publish',{...e,title:'house arty',privateGathering:false},400);
+ const disabledFlyer=await a('/api/ai/flyer',{consent:true,image:'invalid',mimeType:'image/jpeg'},503);assert.match(disabledFlyer.error,/Gemini/);
  const weekend=await a('/api/ai/weekend',{city:'Pune',input:'football'});assert.ok(weekend.ids.length<=3);
 });
