@@ -80,3 +80,6 @@ Event Studio accepts JPEG, PNG or WebP flyers after explicit permission. The bro
 
 ### Poster Studio
 Generate three browser-rendered 1080×1350 PNG designs from confirmed event fields, copy captions with English/Hindi/Marathi labels, optionally request Gemini promotional copy or Gemini background artwork. The browser overlays authoritative event details; Gemini never controls the date, price, capacity or venue display. Names remain in their original language. AI copy and image output still require review. Private gathering drafts and unreviewed scanned flyers cannot generate public posters in the UI; the server rejects private/invalid structured promo requests. Local designs remain usable if the AI service fails. No generated images are persisted by HUDDLE. Verify actual model availability and image quotas before the live demo.
+
+### My Huddle
+Account hub for hosted, joined, saved events and community interests. Hosts can change capacity and cancel future events, with server-side ownership checks. Cancelled listings disappear from Explore and weekend plans. Guests should sign in before creating events to preserve ownership across sessions. Earlier unowned events are not reassigned. Ticket value is simulated, not real payments. Share links open the event details. No notifications are sent.
