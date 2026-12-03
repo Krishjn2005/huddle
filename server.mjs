@@ -2,6 +2,7 @@ import http from 'node:http';
 import { randomUUID, randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createStore } from './storage.mjs';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
@@ -25,7 +26,8 @@ const configuredSecret=process.env.HUDDLE_SESSION_SECRET||'';
 if(projectId&&configuredSecret.length<32)throw Error('HUDDLE_SESSION_SECRET must be at least 32 characters with Firestore');
 const sessionSecret=configuredSecret||randomBytes(32).toString('hex');
 const dir=process.env.HUDDLE_DATA_DIR?resolve(process.env.HUDDLE_DATA_DIR):process.env.VERCEL?'/tmp/huddle-data':resolve(root,'data');
-const storage=createStore({seed,dir,projectId});
+const oidcContext=new AsyncLocalStorage();
+const storage=createStore({seed,dir,projectId,getOidcToken:()=>oidcContext.getStore()});
 const limits=new Map();
 function sign(value){return createHmac('sha256',sessionSecret).update(value).digest('base64url')}
 function issueSession(req,res,user){const value=Buffer.from(JSON.stringify({...user,exp:Date.now()+7*86400000})).toString('base64url');res.setHeader('Set-Cookie','huddle='+value+'.'+sign(value)+'; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800'+(req.headers['x-forwarded-proto']==='https'||process.env.VERCEL?'; Secure':''));return user}
@@ -67,7 +69,7 @@ const isPrivateIdea=idea=>/\bhouse\s*(?:p?art(?:y|ies)|prty|parti)\b|\bprivate p
 const socialIdea=idea=>isPrivateIdea(idea)||/game night|board game|movie night|karaoke|social meetup|networking/i.test(idea);
 function localPlan(idea){let category=socialIdea(idea)?'Social & Lifestyle':/football|cricket|watch party|sport|basketball/i.test(idea)?'Sports':/run|yoga|fitness/i.test(idea)?'Fitness':/jam|music|acoustic|mic|concert/i.test(idea)?'Music':/workshop|learn|class/i.test(idea)?'Learning':/clean|volunteer|community/i.test(idea)?'Community':'Food & culture';let title=category==='Sports'&&/football/i.test(idea)?'Football watch party':category==='Music'&&/acoustic/i.test(idea)?'Acoustic jam night':idea.replace(/^(i want to (host|do|organize)|organize|host)\s+/i,'').slice(0,70);title=title.charAt(0).toUpperCase()+title.slice(1);return {title,category,capacity:30,price:category==='Community'?0:150,time:'18:00',description:'Come together for '+title.toLowerCase()+'. Meet neighbours, enjoy a welcoming atmosphere and make new connections.',format:'90–120 minute informal gathering with introductions and a shared activity.',venueTypes:'Community hall, neighbourhood café or accessible public space with permission.',checklist:['Confirm venue permission and accessibility','Set capacity and budget','Share poster with local groups','Confirm attendees and emergency contact'],timing:'Evening or weekend; confirm locally.',demandExplanation:'Interest is calculated from actual taps in HUDDLE. No popularity claim is made without data.'}}
 function safety(e){return /\b(?:kill|bomb|terror|attack people|buy drugs|sell drugs)\b/i.test(e.title+' '+e.description)?'Potential safety concern. Review before publishing.':null}
-const server=http.createServer(async(req,res)=>{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');const u=new URL(req.url,'http://localhost');const p=u.pathname;try{
+const server=http.createServer((req,res)=>oidcContext.run(process.env.VERCEL&&typeof req.headers['x-vercel-oidc-token']==='string'?req.headers['x-vercel-oidc-token']:undefined,async()=>{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','same-origin');const u=new URL(req.url,'http://localhost');const p=u.pathname;try{
 if(p==='/health')return json(res,200,{ok:true});
 if(!p.startsWith('/api/')){const files={'/':'index.html','/index.html':'index.html','/app.js':'app.js','/style.css':'style.css'};if(!files[p])return json(res,404,{error:'Not found'});const f=files[p];const content=await readFile(resolve(root,'public',f));res.writeHead(200,{'Content-Type':f.endsWith('.js')?'text/javascript':f.endsWith('.css')?'text/css':'text/html; charset=utf-8'});return res.end(content)}
 // The OAuth client ID is public; allow an environment override for other deployments.
@@ -121,6 +123,6 @@ if(task==='weekend'){const state=await storage.read();const city=str(b.city,60)|
 if(task==='demand'){const state=await storage.read();const city=str(b.city,60)||'Pune',area=str(b.area,60),category=str(b.category,40);if(!categories.includes(category))return json(res,400,{error:'Invalid category'});const cityCount=demand(state,city,category,''),areaCount=area?demand(state,city,category,area):null;const counts={city,area,category,cityCount,areaCount};const result=await gemini('Explain these real distinct interest counts in two short sentences. Do not invent trends, demographics, attendance forecasts, venues, days or comparative popularity. A zero count means no recorded interest yet, not no demand. Return JSON {explanation:string}. Counts: '+JSON.stringify(counts));return json(res,200,{mode:result?'gemini':'demo',explanation:result?.explanation||'These counts reflect recorded interest, not predicted attendance. Invite more neighbours to express interest before choosing capacity.'})}
 if(task==='translate'){const result=await gemini('Translate this event summary faithfully into Hindi and Marathi, return JSON {hindi:string,marathi:string}. Text: '+input);return json(res,200,{mode:result?'gemini':'demo',...result})}}
 return json(res,404,{error:'Not found'})
-}catch(e){if(res.headersSent){res.end();return}if(e.message?.startsWith('Database'))return json(res,503,{error:'Database temporarily unavailable. Please retry.'});return json(res,e.message?.startsWith('Gemini')?502:400,{error:e.message?.startsWith('Gemini')?e.message:'Request could not be completed. Check input and try again.'})}});
+}catch(e){if(res.headersSent){res.end();return}if(e.message?.startsWith('Database')){console.warn('HUDDLE database error:',/^Database (?:OIDC token missing|identity exchange failed \(\d+\)|service account access failed \(\d+\)|federation configuration incomplete)$/.test(e.message)?e.message:'Database request failed');return json(res,503,{error:'Database temporarily unavailable. Please retry.'})}return json(res,e.message?.startsWith('Gemini')?502:400,{error:e.message?.startsWith('Gemini')?e.message:'Request could not be completed. Check input and try again.'})}}));
 server.listen(port,'0.0.0.0',()=>console.log('HUDDLE listening on http://localhost:'+port));
 

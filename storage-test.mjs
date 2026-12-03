@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createStore} from './storage.mjs';
+import {createStore,createFederatedTokenProvider} from './storage.mjs';
 test('Firestore conditional writes prevent lost updates',async()=>{
  let doc=null,version=0,conflicts=0;
  const request=async(url,options)=>{
@@ -19,4 +19,21 @@ test('Firestore conditional writes prevent lost updates',async()=>{
  assert.ok(conflicts>=1);
  const limit=id=>s=>{if(s.users.lastSpot)return {changed:false,status:409};s.users.lastSpot=id;return {changed:true,status:200}};
  const r=await Promise.all([first.mutate(limit('a')),second.mutate(limit('b'))]);assert.deepEqual(r.map(x=>x.status).sort(),[200,409]);
+});
+
+test('OIDC exchange and service account impersonation use short-lived credentials',async()=>{
+ const calls=[];
+ const http=async(url,options)=>{
+  calls.push({url,options});
+  return new Response(JSON.stringify(calls.length===1?{access_token:'fake-federated'}:{accessToken:'fake-database',expireTime:new Date(Date.now()+900000).toISOString()}),{status:200});
+ };
+ const provider=createFederatedTokenProvider({audience:'//iam.googleapis.com/projects/123/locations/global/workloadIdentityPools/vercel/providers/vercel',serviceAccount:'test@example.iam.gserviceaccount.com',getOidcToken:()=> 'fake-oidc',http});
+ assert.equal(await provider(),'fake-database');
+ assert.equal(await provider(),'fake-database');
+ assert.equal(calls.length,2);
+ assert.equal(JSON.parse(calls[0].options.body).subjectToken,'fake-oidc');
+ assert.equal(calls[1].options.headers.Authorization,'Bearer fake-federated');
+ assert.deepEqual(JSON.parse(calls[1].options.body).scope,['https://www.googleapis.com/auth/datastore']);
+ const missing=createFederatedTokenProvider({audience:'example',serviceAccount:'example',getOidcToken:()=>undefined,http});
+ await assert.rejects(missing,/OIDC token missing/);
 });
