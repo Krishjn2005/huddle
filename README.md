@@ -83,3 +83,6 @@ Generate three browser-rendered 1080×1350 PNG designs from confirmed event fiel
 
 ### My Huddle
 Account hub for hosted, joined, saved events and community interests. Hosts can change capacity and cancel future events, with server-side ownership checks. Cancelled listings disappear from Explore and weekend plans. Guests should sign in before creating events to preserve ownership across sessions. Earlier unowned events are not reassigned. Ticket value is simulated, not real payments. Share links open the event details. No notifications are sent.
+
+### Private invitations
+Google-signed-in hosts create free private gatherings (maximum 100 guests), share an unlisted link and approve requests. Public discovery, demand and itinerary routes exclude private events. Unapproved invitees receive a generic title and hidden description/location; approval is server-side and capacity checked. Exact venue is not sent to Gemini by the private publish route. Host approval is not identity verification beyond Google sign-in; share only with known guests. No payments or notifications. The public publishing route continues to reject private gatherings.
