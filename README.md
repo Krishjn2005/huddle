@@ -89,3 +89,5 @@ Google-signed-in hosts create free private gatherings (maximum 100 guests), shar
 
 ### Demand-to-event loop
 Community Pulse separates distinct signed-in accounts and guest sessions, ranks categories by observed signals (not predicted attendance), and prefills an organizer idea with the selected category and location. Private events never contribute to public demand. The homepage has quick discovery categories and mobile-friendly navigation.
+
+See [Cloud Run release checklist](CLOUD_RUN_RELEASE.md) for secure deployment of the authorized build. Account switching is supported through sign-out; signed-out guest sessions do not inherit private event access.

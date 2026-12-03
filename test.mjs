@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createHmac } from 'node:crypto';
 import { mkdtemp,rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,7 +11,7 @@ test('two attendees, community pulse, AI demo, publish and capacity',async t=>{
  const child=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:String(port),HUDDLE_DATA_DIR:dir,GEMINI_API_KEY:'',GOOGLE_CLIENT_ID:'',FIRESTORE_PROJECT_ID:'',HUDDLE_SESSION_SECRET:'test-only-stable-secret-at-least-32-characters'},stdio:['ignore','pipe','pipe']});
  t.after(async()=>{if(child.exitCode===null){child.kill();await once(child,'exit')}await rm(dir,{recursive:true,force:true})});
  await new Promise((res,rej)=>{const timer=setTimeout(()=>rej(Error('Server did not start')),10000);child.stdout.on('data',b=>{if(String(b).includes('listening')){clearTimeout(timer);res()}});child.once('exit',()=>{clearTimeout(timer);rej(Error('Server exited'))})});
- const base='http://localhost:'+port;const client=()=>{let cookie='';return async(path,body,status=200)=>{const r=await fetch(base+path,{headers:{'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},...(body===undefined?{}:{method:'POST',body:JSON.stringify(body)})});const c=r.headers.get('set-cookie');if(c)cookie=c.split(';')[0];assert.equal(r.status,status,path);return r.json()}};
+ const base='http://localhost:'+port;const client=(initialCookie='')=>{let cookie=initialCookie;return async(path,body,status=200)=>{const r=await fetch(base+path,{headers:{'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},...(body===undefined?{}:{method:'POST',body:JSON.stringify(body)})});const c=r.headers.get('set-cookie');if(c)cookie=c.split(';')[0];assert.equal(r.status,status,path);return r.json()}};
  const a=client(),b=client();assert.match(await (await fetch(base)).text(),/Good things/);
  const config=await a('/api/config');assert.equal(config.gemini,false);assert.equal(config.storage,'local');assert.equal((await a('/api/events')).events.length,7);
  const pulse='/api/demand?city=Pune&area=Baner&category=Sports';
@@ -35,5 +36,14 @@ test('two attendees, community pulse, AI demo, publish and capacity',async t=>{
  const promoEvent={title:'Community jam',category:'Music',city:'Pune',area:'Baner',venue:'Community hall',date:new Date(Date.now()+86400000).toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'}),time:'19:00',capacity:20,price:0,tags:[]};const promo=await b('/api/ai/promo',{event:promoEvent,language:'mr',style:'community'});assert.equal(promo.mode,'template');assert.ok(promo.copy.tagline);await b('/api/ai/promo',{event:{...promoEvent,privateGathering:true}},400);await b('/api/ai/poster',{event:{...promoEvent,price:-1}},400);assert.equal((await b('/api/ai/poster',{event:promoEvent})).mode,'template');
  await a('/api/manage',{id:e.id,action:'capacity',capacity:2});await a('/api/manage',{id:e.id,action:'cancel'},400);await a('/api/manage',{id:e.id,action:'cancel',confirm:true});assert.equal((await a('/api/dashboard')).mine[0].cancelled,true);assert.ok(!(await b('/api/events')).events.some(x=>x.id===e.id));await b('/api/rsvp',{id:e.id,demoPayment:true},409);
  await a('/api/private/publish',{privateGathering:true,confirmPrivate:true},401);await b('/api/private/request',{id:'seed-0'},404);
+ const testCookie=(id,name)=>{const value=Buffer.from(JSON.stringify({id,name,exp:Date.now()+3600000})).toString('base64url');return 'huddle='+value+'.'+createHmac('sha256','test-only-stable-secret-at-least-32-characters').update(value).digest('base64url')};
+ const host=client(testCookie('google-test-host','Host')),guest=client(testCookie('google-test-guest','Guest'));
+ const privateEvent=await host('/api/private/publish',{...promoEvent,title:'Private gathering test',description:'Private event',venue:'Secret test address',privateGathering:true,confirmPrivate:true},201);
+ assert.equal((await guest('/api/events')).events.some(x=>x.id===privateEvent.id),false);
+ const pending=await guest('/api/invite?id='+privateEvent.id);assert.notEqual(pending.event.venue,'Secret test address');assert.equal(pending.event.requests,undefined);
+ await guest('/api/private/request',{id:privateEvent.id});const request=(await host('/api/dashboard')).mine.find(x=>x.id===privateEvent.id).requests[0];
+ await guest('/api/manage',{id:privateEvent.id,action:'approve',requestId:request.id},404);
+ await host('/api/manage',{id:privateEvent.id,action:'approve',requestId:request.id});
+ assert.equal((await guest('/api/invite?id='+privateEvent.id)).event.venue,'Secret test address');await guest('/api/logout',{});assert.notEqual((await guest('/api/invite?id='+privateEvent.id)).event.venue,'Secret test address');
  const weekend=await a('/api/ai/weekend',{city:'Pune',input:'football'});assert.ok(weekend.ids.length<=3);
 });
