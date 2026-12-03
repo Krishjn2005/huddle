@@ -22,7 +22,7 @@ export function createStore({seed,dir,projectId,request}){
   const token=await auth.getAccessToken();if(!token)throw Error('Database authentication unavailable');
   return fetch(url,{...options,headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},signal:AbortSignal.timeout(10000)});
  }
- const call=request||defaultRequest;
+ const call=async(...args)=>{try{return await (request||defaultRequest)(...args)}catch{throw Error('Database connection or authentication unavailable')}};
  const url='https://firestore.googleapis.com/v1/projects/'+encodeURIComponent(projectId||'')+'/databases/(default)/documents/huddlePrototype/state';
  async function snapshot(){
   const r=await call(url,{method:'GET'});
