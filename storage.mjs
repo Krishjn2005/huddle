@@ -74,12 +74,14 @@ export function createStore({seed,dir,projectId,request,getOidcToken=()=>undefin
    if(!result.changed)return result;
    const payload=JSON.stringify(current.state);
    if(Buffer.byteLength(payload,'utf8')>850000)throw Error('Database prototype storage limit reached');
-   const condition=current.version?'currentDocument.updateTime='+encodeURIComponent(current.version):'currentDocument.exists=false';
-   const r=await call(url+'?'+condition,{method:'PATCH',body:JSON.stringify({fields:{payload:{stringValue:payload}}})});
+   // Create the initial document explicitly; use version-checked updates thereafter.
+   const target=current.version?url+'?currentDocument.updateTime='+encodeURIComponent(current.version):url.slice(0,url.lastIndexOf('/'))+'?documentId=state';
+   const r=await call(target,{method:current.version?'PATCH':'POST',body:JSON.stringify({fields:{payload:{stringValue:payload}}})});
    if(r.ok)return result;
    const e=await r.json().catch(()=>({}));
-   if([409,412].includes(r.status)||['ABORTED','ALREADY_EXISTS','FAILED_PRECONDITION'].includes(e.error?.status)){await pause(30*(i+1));continue}
-   throw Error('Database write failed ('+r.status+')'+(knownCodes.has(e.error?.status)?' ['+e.error.status+']':''));
+   if([409,412].includes(r.status)||(current.version&&r.status===404)||['ABORTED','ALREADY_EXISTS','FAILED_PRECONDITION'].includes(e.error?.status)){await pause(30*(i+1));continue}
+   const codes=[e.error?.status,...(Array.isArray(e.error?.details)?e.error.details.map(d=>d?.reason):[])].filter(x=>knownCodes.has(x)).join(', ');
+   throw Error('Database write failed ('+r.status+')'+(codes?' ['+codes+']':''));
   }
   throw Error('Database busy; please refresh and retry');
  }
